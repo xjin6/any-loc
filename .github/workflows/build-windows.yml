@@ -26,6 +26,13 @@ jobs:
         shell: pwsh
         run: .\scripts\build-win.ps1 -PythonExe python
 
+      - name: Test the packaged application
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $app = Start-Process -FilePath .\platforms\windows\dist\AnyLoc.exe -ArgumentList '--selftest' -PassThru -Wait
+          exit $app.ExitCode
+
       - name: Record SHA-256
         shell: pwsh
         run: Get-FileHash .\platforms\windows\dist\AnyLoc.exe -Algorithm SHA256 | Format-List

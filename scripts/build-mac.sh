@@ -6,8 +6,8 @@
 #    platforms/mac/dist/AnyLoc-<version>.pkg —— 安装包，双击装进 /Applications
 #
 #  用法：
-#    ./build-mac.sh              # 正式版（带 root 提权流程）
-#    ./build-mac.sh test         # 测试版（AnyLocTest.app，可 --selftest 验证）
+#    ./scripts/build-mac.sh      # 正式安装包
+#    ./scripts/build-mac.sh test # 测试安装包，包含 AnyLocTest.app
 #
 #  依赖：Python 3.10+。脚本在系统临时目录中创建一次性 venv，
 #  安装打包依赖，并在成功或失败后自动清理，不写入 OneDrive 仓库。
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.."
 
 VARIANT="${1:-final}"
 # Version comes from the VERSION file at the repo root — the same file
-# AnyLoc.spec reads for CFBundleVersion. Keeping one source means the .pkg
+# packaging/AnyLoc.spec reads for CFBundleVersion. Keeping one source means the .pkg
 # filename and the version inside the .app can never disagree.
 VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || true)"
 if [ -z "$VERSION" ]; then
@@ -57,8 +57,7 @@ PY="$VENV_DIR/bin/python"
 "$PY" -m pip install -U -r requirements.txt pyinstaller pywebview
 "$PY" -c "import PyInstaller, webview"
 
-# The .app icon is generated, not committed as a binary blob. Warn (don't fail)
-# so a missing Pillow doesn't block a build.
+# The checked-in icon can be regenerated with scripts/make_icon.py.
 if [ ! -f "web/icon.icns" ]; then
   echo "!! 提示：缺少 web/icon.icns，App 将没有图标。"
   echo "   生成： $PY scripts/make_icon.py   （需要 Pillow）"
@@ -68,7 +67,7 @@ fi
 echo "==> [1/3] PyInstaller 打包 ($VARIANT) → 临时目录 ..."
 ANYLOC_VARIANT="$VARIANT" "$PY" -m PyInstaller --clean --noconfirm \
   --distpath "$TEMP_DIST" --workpath "$WORK_DIR" \
-  AnyLoc.spec
+  packaging/AnyLoc.spec
 
 APP_PATH="$TEMP_DIST/${APP_NAME}.app"
 if [ ! -d "$APP_PATH" ]; then

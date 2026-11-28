@@ -8,11 +8,10 @@ for iOS (Apple DVT LocationSimulation over a RemoteXPC tunnel) and Android (the
 system `cmd location` test-provider over adb). Only the device-specific calls
 differ.
 
-`DeviceWorker` (in backend.py) owns everything generic — the asyncio loop on its
-own thread, the state machine, the latest-wins mover loop — and talks to a
-`LocationBackend` for the ~8 device touchpoints. Two implementations plug in:
+`DeviceWorker` (device_worker.py) owns the event loop, connection state and
+location updates. It calls one of two implementations of `LocationBackend`:
 
-  - IosBackend      (ios_backend.py)      — pymobiledevice3 / tunneld / DVT
+  - IosBackend      (ios_backend.py)      — pymobiledevice3 / USB or Wi-Fi / DVT
   - AndroidBackend  (android_backend.py)  — bundled adb / cmd location
 
 A backend exposes an async `session()` context manager. Entering it connects to
@@ -83,5 +82,5 @@ class LocationBackend(abc.ABC):
         """True if the previously-connected device is still reachable."""
 
     def status_extra(self) -> dict:
-        """Extra fields merged into /api/status (e.g. iOS 'tunneld'). Default none."""
+        """Extra fields merged into /api/status, such as the active iOS transport."""
         return {}
