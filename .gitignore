@@ -21,8 +21,6 @@ dist*/
 platforms/*/dist/
 platforms/*/build/
 
-# Keep the spec (it IS source): AnyLoc.spec is tracked.
-
 # ---- macOS cruft ----
 .DS_Store
 **/.DS_Store
@@ -42,7 +40,7 @@ AnyLoc-App/
 # Handy to keep locally, but they are not part of the app.
 .scratch/
 
-# ---- Windows onefile unpack dir (runtime_tmpdir, see AnyLoc.spec) ----
+# ---- Windows onefile unpack dir (see packaging/AnyLoc.spec) ----
 # The onefile exe unpacks here instead of %TEMP% because WDAC blocks loading
 # DLLs from %TEMP%. Never inside the repo, but ignore it if someone points it here.
 runtime-*/

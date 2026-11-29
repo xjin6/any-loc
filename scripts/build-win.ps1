@@ -141,7 +141,7 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
     }
     & $VenvPy -m PyInstaller --clean --noconfirm `
         --distpath $DistDir --workpath $WorkDir `
-        AnyLoc.spec
+        packaging\AnyLoc.spec
     if ($LASTEXITCODE -eq 0) { $built = $true; break }
     Write-Host "    PyInstaller 退出码 $LASTEXITCODE" -ForegroundColor Yellow
 }

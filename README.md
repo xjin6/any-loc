@@ -18,7 +18,7 @@ route providers receive the normal network requests needed to serve those featur
 - Walk, run, bike, and drive speeds
 - Native app windows on Windows and macOS
 - Explicit device and transport selection
-- Real-GPS restoration on reset, disconnect, and normal shutdown
+- Reset simulated GPS from the app or on normal shutdown while the device is connected
 - English, Chinese, and additional UI languages
 
 ## Download
@@ -143,7 +143,7 @@ The transport and connection tests use mock devices and do not change a real
 phone:
 
 ```bash
-python -m unittest tests.test_ios_transport tests.test_worker_connections
+python -m unittest discover
 ```
 
 Packaged test builds support `--selftest` to verify the web stack and frozen
@@ -169,24 +169,33 @@ macOS:   ~/Library/Logs/AnyLoc/anyloc.log
 ## Project structure
 
 ```text
-src/          Python launcher, device backends, transports, and logging
-web/          Native-window web UI and vendored Leaflet assets
-vendor/       Bundled Android platform tools
-scripts/      Development and release build helpers
-tests/        Mocked iOS transport and connection tests
-AnyLoc.spec   Shared PyInstaller specification
-VERSION       Release version
+src/          Desktop launcher, local HTTP API, and device control
+web/          Desktop UI, styles, coordinates, translations, and Leaflet
+vendor/       Android platform tools bundled with the desktop app
+packaging/    PyInstaller specification shared by both platforms
+scripts/      Source launchers, build commands, and icon generator
+platforms/    Per-platform release output under mac/dist and windows/dist
+tests/        Device transport and connection regression tests
+VERSION       Release version used by both builds
 ```
 
-The app window talks to a local HTTP backend. iOS sessions use
-`pymobiledevice3` and Apple DVT `LocationSimulation`; Android sessions use
-`adb cmd location`. Each iOS session owns and closes its USB or Wi-Fi tunnel.
+The two build scripts use [the shared spec](packaging/AnyLoc.spec).
+The [launcher](src/launcher.py) starts the desktop window and the
+[local HTTP server](src/backend.py). The [device worker](src/device_worker.py)
+serializes connection changes and sends coordinates through the iOS or Android
+backend. Device setup monitoring lives in [device_watchers.py](src/device_watchers.py)
+and application shutdown lives in [app_lifecycle.py](src/app_lifecycle.py).
 
 ## Product website
 
-The product site is published from the independent `gh-pages` branch at
-**https://xjin6.github.io/any-loc/**. Application source and releases remain on
-`main`; updating either branch does not overwrite the other.
+Edit the product website on [`gh-pages`](https://github.com/xjin6/any-loc/tree/gh-pages).
+GitHub Pages publishes that branch's root to **https://xjin6.github.io/any-loc/**.
+To preview the site alongside the app, check out a separate working copy:
+
+```bash
+git worktree add --detach ../anyloc-site origin/gh-pages
+python3 -m http.server 8000 --bind 127.0.0.1 --directory ../anyloc-site
+```
 
 ## Responsible use
 
