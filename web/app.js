@@ -409,7 +409,7 @@ let speedMps = 4;
 let mode = "free";           // "free" | "route"
 let curState = "idle";       // last known backend state (for button logic)
 let currentPlatform = null;
-let iosTransport = "usb", activeIosTransport = "", iosInitialized = false, iosInitialScan = false;
+let iosTransport = "usb", activeIosConnection = null, iosInitialized = false, iosInitialScan = false;
 const iosDevices = { usb: null, wifi: null };
 const iosSelection = { usb: "", wifi: "" };
 let wifiSetupSelection = "";
@@ -543,7 +543,10 @@ function renderIosConnection() {
   if (!showWifiSetup) $("wifiSetup").open = false;
   $("iosDeviceLabel").textContent = t(iosTransport === "wifi" ? "ios.wifiDevice" : "ios.device");
   const previous = iosSelection[iosTransport];
-  iosSelection[iosTransport] = fillDeviceSelect("iosDevice", iosDevices[iosTransport], previous);
+  const selected = AnyLocIosDeviceState.resolveSelection(
+    iosDevices[iosTransport] || [], previous, activeIosConnection, iosTransport,
+  );
+  iosSelection[iosTransport] = fillDeviceSelect("iosDevice", iosDevices[iosTransport], selected);
   if (previous && previous !== iosSelection[iosTransport]) {
     connectionGate = true;
     suspendMovement();
@@ -575,13 +578,11 @@ async function refreshIosDevices(forSetup = false) {
   try {
     const data = await connectionApi("/api/ios/devices?transport=" + transport);
     const discovered = (Array.isArray(data.devices) ? data.devices : []).filter((device) => device && typeof device.id === "string" && device.id);
-    const activeDevice = curState === "connected" && activeIosTransport === transport
-      ? (iosDevices[transport] || []).find((device) => device.id === iosSelection[transport])
-      : null;
     // A live RemotePairing session may stop advertising while it is in use.
-    // Keep the connected device visible instead of turning a healthy session
-    // into "No devices found" and reopening the first-use setup card.
-    iosDevices[transport] = discovered.length || !activeDevice ? discovered : [activeDevice];
+    // Merge the device reported by /api/status, never the pending dropdown choice.
+    iosDevices[transport] = AnyLocIosDeviceState.mergeDiscovered(
+      discovered, activeIosConnection, transport,
+    );
     renderIosConnection();
     // The empty selector already says that no device was found. Keep the
     // surrounding panel quiet; setup guidance is available on demand.
@@ -1329,9 +1330,8 @@ function applyStatus(s) {
   if (s.connection_pending) s = { ...s, state: curState };
   currentPlatform = s.platform || currentPlatform;
   if (currentPlatform === "ios") {
-    const reportedTransport = s.transport || (s.connection || {}).transport;
-    if (s.state === "connected" && ["usb", "wifi"].includes(reportedTransport)) activeIosTransport = reportedTransport;
-    else if (["idle", "error"].includes(s.state)) activeIosTransport = "";
+    if (s.state === "connected") activeIosConnection = AnyLocIosDeviceState.fromStatus(s);
+    else if (["idle", "error"].includes(s.state)) activeIosConnection = null;
   }
   if (awaitingConnection && curState !== "connecting") {
     const configured = s.connection || {};

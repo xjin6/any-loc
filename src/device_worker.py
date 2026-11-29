@@ -257,22 +257,9 @@ class DeviceWorker:
                 try:
                     await self._run_session(sess)
                 finally:
-                    # THE LAST-CHANCE CLEAR — this is the guarantee behind
-                    # "closing the app restores your real GPS".
-                    #
-                    # _run_session() has SEVERAL exits: the `while` header
-                    # re-check, a `break` on error, and two `return`s for a
-                    # vanished device. Only one of them used to do the clear, so
-                    # stopping the worker while the loop happened to be inside a
-                    # health probe or an apply() skipped it entirely — and
-                    # shutdown() still returned True, so the app logged "real GPS
-                    # restored=True" with the phone still frozen at the fake
-                    # coordinate. (Reproduced deterministically with a slow
-                    # is_alive().)
-                    #
-                    # Doing it HERE, inside the `async with`, means every exit
-                    # path runs it while the channel is still open — which iOS
-                    # requires, since its DVT close() is a documented no-op.
+                    # Request the reset from inside the live session on every exit
+                    # path. A failure is retained in _clear_error for the next
+                    # reconnect or transport-change decision.
                     if self._want_clear:
                         self._want_clear = False
                         try:

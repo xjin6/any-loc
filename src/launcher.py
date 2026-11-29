@@ -485,7 +485,8 @@ def _main() -> None:
             # /api/logs is in here deliberately: it is the ONLY way to see what
             # the windowed build is doing, so a build where it 500s is broken
             # even though everything else looks fine.
-            for path in ("/", "/app.css", "/coordinates.js", "/app.js", "/api/status", "/api/logs"):
+            for path in ("/", "/app.css", "/coordinates.js", "/ios_device_state.js",
+                         "/app.js", "/api/status", "/api/logs"):
                 with urllib.request.urlopen(f"http://{WEB_HOST}:{WEB_PORT}{path}", timeout=5) as r:
                     code = r.getcode()
                     print(f"[selftest] GET {path} -> {code}")

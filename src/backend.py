@@ -139,14 +139,47 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _read_json(self):
-        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid Content-Length.") from None
+        if length < 0:
+            raise ValueError("Invalid Content-Length.")
         if not length:
             return {}
         raw = self.rfile.read(length)
         try:
-            return json.loads(raw.decode("utf-8"))
-        except Exception:
-            return {}
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("Invalid JSON body.") from None
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object.")
+        return data
+
+    def _origin_allows_write(self):
+        """Allow browser writes only from a loopback page.
+
+        Command-line clients normally omit Origin and remain supported. Browsers
+        always include Origin on cross-origin writes, so reject explicit external
+        origins before dispatching any device command.
+        """
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        try:
+            parsed = urlsplit(origin)
+            _ = parsed.port  # force validation of malformed port values
+        except ValueError:
+            return False
+        return (
+            parsed.scheme in ("http", "https")
+            and parsed.hostname in ("localhost", "127.0.0.1", "::1")
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        )
 
     def _logs_payload(self):
         """
@@ -223,12 +256,12 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_file(path)
 
     def do_POST(self):
+        if not self._origin_allows_write():
+            return self._send_json({"ok": False, "error": "Origin is not allowed."}, 403)
         path = self.path.split("?", 1)[0]
         if path == "/api/connect":
-            data = self._read_json()
             try:
-                if not isinstance(data, dict):
-                    raise ValueError("Expected a JSON object.")
+                data = self._read_json()
                 reconnect = data.get("reconnect", False)
                 if not isinstance(reconnect, bool):
                     raise ValueError("reconnect must be a boolean.")
@@ -241,10 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"ok": False, "error": str(e)}, 400)
             return self._send_json({"ok": True, **self.worker.status()})
         if path == "/api/ios/wifi/enable":
-            data = self._read_json()
             try:
-                if not isinstance(data, dict):
-                    raise ValueError("Expected a JSON object.")
+                data = self._read_json()
                 device_id = data.get("device_id")
                 if device_id is not None and (not isinstance(device_id, str) or len(device_id) > 256):
                     raise ValueError("Invalid device_id.")
@@ -259,7 +290,10 @@ class Handler(BaseHTTPRequestHandler):
             self.worker.clear()
             return self._send_json({"ok": True})
         if path == "/api/set":
-            data = self._read_json()
+            try:
+                data = self._read_json()
+            except ValueError as e:
+                return self._send_json({"ok": False, "error": str(e)}, 400)
             try:
                 lat = float(data["lat"])
                 lon = float(data["lon"])

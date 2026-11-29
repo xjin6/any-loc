@@ -347,12 +347,16 @@ class WorkerConnectionTests(unittest.TestCase):
 class ConnectionApiTests(unittest.TestCase):
     """Exercise request parsing without opening a socket or contacting a device."""
 
-    def make_handler(self, path, body=None):
+    def make_handler(self, path, body=None, *, raw=None, origin=None):
         handler = Handler.__new__(Handler)
         handler.path = path
-        raw = b"" if body is None else json.dumps(body).encode("utf-8")
-        handler.headers = {"Content-Length": str(len(raw))}
-        handler.rfile = io.BytesIO(raw)
+        payload = raw if raw is not None else (
+            b"" if body is None else json.dumps(body).encode("utf-8")
+        )
+        handler.headers = {"Content-Length": str(len(payload))}
+        if origin is not None:
+            handler.headers["Origin"] = origin
+        handler.rfile = io.BytesIO(payload)
         handler.worker = Mock()
         handler.worker.status.return_value = {"state": "idle"}
         handler._send_json = Mock()
@@ -371,6 +375,57 @@ class ConnectionApiTests(unittest.TestCase):
         handler = self.make_handler("/api/connect")
         handler.do_POST()
         handler.worker.connect.assert_called_once_with(None, reconnect=False)
+
+    def test_loopback_browser_origins_are_allowed(self):
+        for origin in ("http://127.0.0.1:8765", "http://localhost:8766", "http://[::1]:8765"):
+            with self.subTest(origin=origin):
+                handler = self.make_handler("/api/connect", origin=origin)
+                handler.do_POST()
+                handler.worker.connect.assert_called_once_with(None, reconnect=False)
+                self.assertTrue(handler._send_json.call_args.args[0]["ok"])
+
+    def test_external_origin_cannot_reach_any_write_route(self):
+        for path, body in (
+            ("/api/connect", {}),
+            ("/api/ios/wifi/enable", {"device_id": "phone-a"}),
+            ("/api/clear", None),
+            ("/api/set", {"lat": 1, "lon": 2}),
+        ):
+            with self.subTest(path=path):
+                handler = self.make_handler(path, body, origin="https://example.com")
+                handler.do_POST()
+                self.assertEqual(handler._send_json.call_args.args[1], 403)
+                handler.worker.connect.assert_not_called()
+                handler.worker.ios_operation.assert_not_called()
+                handler.worker.clear.assert_not_called()
+                handler.worker.set_location.assert_not_called()
+
+    def test_non_loopback_origin_forms_are_rejected(self):
+        for origin in ("null", "file://localhost", "http://localhost.example.com"):
+            with self.subTest(origin=origin):
+                handler = self.make_handler("/api/connect", origin=origin)
+                handler.do_POST()
+                self.assertEqual(handler._send_json.call_args.args[1], 403)
+                handler.worker.connect.assert_not_called()
+
+    def test_malformed_json_does_not_become_an_empty_connect(self):
+        handler = self.make_handler("/api/connect", raw=b"{broken")
+        handler.do_POST()
+        handler.worker.connect.assert_not_called()
+        reply, code = handler._send_json.call_args.args
+        self.assertEqual(code, 400)
+        self.assertEqual(reply["error"], "Invalid JSON body.")
+
+    def test_non_object_json_does_not_reach_worker(self):
+        for path, body in (("/api/connect", []), ("/api/ios/wifi/enable", "phone-a"),
+                           ("/api/set", [1, 2])):
+            with self.subTest(path=path):
+                handler = self.make_handler(path, body)
+                handler.do_POST()
+                self.assertEqual(handler._send_json.call_args.args[1], 400)
+                handler.worker.connect.assert_not_called()
+                handler.worker.ios_operation.assert_not_called()
+                handler.worker.set_location.assert_not_called()
 
     def test_non_boolean_reconnect_does_not_reach_worker(self):
         handler = self.make_handler("/api/connect", {"transport": "wifi", "reconnect": "true"})
