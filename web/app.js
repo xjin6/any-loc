@@ -303,13 +303,18 @@ function bootMap() {
   map.addControl(new ZoomControl());
 
   // tile layers keyed by a stable id; display names come from i18n
+  //
+  // No {s} subdomain placeholder on purpose. The a./b./c. wildcard hosts resolve
+  // but their TCP connections are blackholed on some networks (mainland China in
+  // particular), which leaves the whole map area blank while the bare host
+  // answers in about a second. A blank map looks exactly like a broken app.
   tileLayers = {
-    standard: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    standard: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       { maxZoom: 19, attribution: "© OpenStreetMap" }),
-    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      { maxZoom: 20, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }),
-    light: L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-      { maxZoom: 20, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }),
+    dark: L.tileLayer("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      { maxZoom: 20, attribution: "© OpenStreetMap © CARTO" }),
+    light: L.tileLayer("https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+      { maxZoom: 20, attribution: "© OpenStreetMap © CARTO" }),
     satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       { maxZoom: 19, attribution: "© Esri" }),
   };
