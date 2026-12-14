@@ -82,6 +82,36 @@ def _lookup_ip_location() -> dict:
         _IPLOC_CACHE = result
     return result
 
+def warm_real_location() -> None:
+    """Prime the Mac-location cache; safe to call from a daemon thread."""
+    try:
+        _real_location()
+    except Exception as e:                  # warming must never kill a thread
+        log.debug("real-location warm-up failed: %s: %s", type(e).__name__, e)
+
+
+def _real_location() -> dict:
+    """Where this machine actually is: CoreLocation first, IP second.
+
+    DVT reports nothing back about the device, so the only truth the UI can be
+    given is the Mac's own position -- same room as the phone, tens of metres --
+    with the coarse IP lookup as a last resort.
+    """
+    try:
+        import mac_location
+        loc = mac_location.current_location()
+    except Exception as e:
+        log.debug("mac location unavailable: %s: %s", type(e).__name__, e)
+        loc = None
+    if loc and loc.get("lat") is not None and loc.get("lon") is not None:
+        return {"lat": loc["lat"], "lon": loc["lon"], "source": "mac",
+                "accuracy": loc.get("accuracy")}
+    ip = _lookup_ip_location()
+    if isinstance(ip, dict) and ip.get("lat") is not None:
+        return {"lat": ip["lat"], "lon": ip["lon"], "source": "ip",
+                "city": ip.get("city") or ""}
+    return {"source": "none"}
+
 
 class Handler(BaseHTTPRequestHandler):
     worker: DeviceWorker = None  # injected
@@ -237,6 +267,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/iploc":
             # Coarse startup map view only -- never applied to the device.
             return self._send_json(_lookup_ip_location())
+        if path == "/api/reallocation":
+            # Where this Mac really is: the map opens here, and Reset jumps back
+            # here. Display only -- it is never sent to the device.
+            return self._send_json(_real_location())
         if path == "/api/livereload":
             # Dev-only: report the newest mtime across web/ so the page can
             # auto-refresh when a file changes. Cheap to poll.

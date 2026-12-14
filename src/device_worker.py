@@ -197,6 +197,18 @@ class DeviceWorker:
             self._dirty.set()
         self.loop.call_soon_threadsafe(_apply)
 
+    def _mark_cleared(self):
+        """Forget the desired position once the device is back on its own GPS.
+
+        `target` has to go at the same time as `applied`. `_run_session()`
+        replays a queued target as soon as a new session opens, so a stale
+        target silently re-spoofs the device after a reconnect (unplug and
+        replug, or a transport switch) — the reset then looks like it undid
+        itself. Clearing both is what makes "restore real GPS" stick.
+        """
+        self.target = None
+        self.applied = None
+
     def status(self):
         return {
             "state": self.state,
@@ -264,7 +276,7 @@ class DeviceWorker:
                         self._want_clear = False
                         try:
                             await sess.clear()
-                            self.applied = None
+                            self._mark_cleared()
                             self._clear_error = None
                             log.info("Cleared on shutdown (real GPS restored).")
                         except Exception as e:
@@ -300,7 +312,7 @@ class DeviceWorker:
             self._want_clear = False
             try:
                 await sess.clear()
-                self.applied = None
+                self._mark_cleared()
                 self._clear_error = None
                 log.info("Pending clear applied on connect (real GPS restored).")
             except Exception as e:
@@ -335,7 +347,7 @@ class DeviceWorker:
                 self._want_clear = False
                 try:
                     await sess.clear()
-                    self.applied = None
+                    self._mark_cleared()
                     self._clear_error = None
                     log.info("Location simulation cleared (real GPS restored).")
                 except Exception as e:

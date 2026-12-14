@@ -19,3 +19,8 @@ pywebview>=5.0
 # Not listed on purpose:
 #   pyinstaller — build-only; the build scripts install it into a temporary venv
 #   pillow      — only for scripts/make_icon.py, which regenerates the icons
+
+# pyobjc-framework-CoreLocation — macOS only. Lets the map open on (and
+# jump back to) this Mac's real position; AnyLoc can write a location to
+# the phone over DVT but can never read one back.
+pyobjc-framework-CoreLocation>=10.0; sys_platform == "darwin"

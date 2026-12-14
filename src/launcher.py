@@ -79,6 +79,12 @@ def json_str(s: str) -> str:
 def start_web_server(worker: "backend.DeviceWorker") -> ThreadingHTTPServer:
     backend.Handler.worker = worker
     httpd = ThreadingHTTPServer((WEB_HOST, WEB_PORT), backend.Handler)
+    # The UI asks for the Mac's real position the moment the window opens, and
+    # the first CoreLocation query costs a couple of seconds. Warm it now so
+    # that request is already answered when it arrives.
+    if IS_MACOS:
+        threading.Thread(target=backend.warm_real_location, daemon=True,
+                         name="mac-location-warm").start()
     t = threading.Thread(target=httpd.serve_forever, daemon=True, name="web-server")
     t.start()
     return httpd
