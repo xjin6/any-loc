@@ -162,6 +162,9 @@
   .pill.connected{background:var(--greenSoft);color:var(--greenText)}
   .pill.error{background:var(--redSoft);color:var(--redText)}
   .coord{font-family:"Roboto Mono","Cascadia Code",Consolas,monospace;font-size:13px;color:var(--text2)}
+  .real-btn{width:100%;margin-top:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--border2);
+    background:var(--inset);color:var(--text2);font-size:12px;font-weight:600;cursor:pointer}
+  .real-btn:hover{background:var(--inset2);color:var(--text)}
 
   /* developer-mode banner — reserve ~2 lines so switching language (zh 1 line
      vs en/ja 2 lines) doesn't change the card height / shift content below */

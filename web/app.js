@@ -463,11 +463,76 @@ function setMarker(lat, lon, pan = false) {
   pos.lat = lat; pos.lon = clampLon(lon);
   // the map may not exist (Leaflet failed to load) — the coordinate readout and
   // the position sender still work, which is what actually spoofs the device
-  if (marker) marker.setLatLng([pos.lat, pos.lon]);
+  if (marker) { marker.setLatLng([pos.lat, pos.lon]); marker.setOpacity(1); }
   if (pan && map) map.panTo([pos.lat, pos.lon], { animate: true });
   const t = `${fmt(pos.lat)}, ${fmt(pos.lon)}`;
   $("curCoord").textContent = t;
   $("curCoordMini").textContent = "";
+}
+// ---- real location -------------------------------------------------------
+// AnyLoc can write a location to the phone but never read one back, so "where am
+// I really" comes from the Mac (CoreLocation, tens of metres) with a remembered
+// point as the fallback when the Mac cannot be located.
+const REAL_KEY = "anyloc.realPos";
+
+function loadRememberedReal() {
+  try {
+    const v = JSON.parse(localStorage.getItem(REAL_KEY) || "null");
+    if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon)) return { lat: +v.lat, lon: +v.lon };
+  } catch (e) {}
+  return null;
+}
+let rememberedReal = loadRememberedReal();
+
+function updateRememberBtn() {
+  const b = $("btnRememberReal");
+  if (b) b.textContent = t(rememberedReal ? "btn.forgetReal" : "btn.rememberReal");
+}
+
+async function resolveRealLocation() {
+  let d = null;
+  try {
+    const r = await fetch("/api/reallocation");
+    if (r.ok) d = await r.json();
+  } catch (e) {}                          // offline / blocked -> fall through
+  const ok = d && Number.isFinite(d.lat) && Number.isFinite(d.lon);
+  if (ok && d.source === "mac") return d;      // best: the Mac's own fix
+  if (rememberedReal) return { ...rememberedReal, source: "manual" };
+  if (ok) return d;                            // last resort: IP
+  return null;
+}
+
+// Put the view and the readout on the real position WITHOUT spoofing the device.
+function paintRealLocation(loc, pan) {
+  if (!loc) return false;
+  setMarker(loc.lat, loc.lon, pan);
+  if (marker) marker.setOpacity(0.25);    // dim: we are not simulating here
+  $("curCoord").textContent =
+    `${fmt(pos.lat)}, ${fmt(pos.lon)} · ${t("pos.src." + (loc.source || "ip"))}`;
+  return true;
+}
+
+// Reset pressed: the device is back on its own GPS, so show the real place
+// instead of leaving the last spoofed coordinate on screen.
+async function markRealGps() {
+  if (paintRealLocation(await resolveRealLocation(), true)) return;
+  $("curCoord").textContent = t("pos.realGps");
+  $("curCoordMini").textContent = "";
+  if (marker) marker.setOpacity(0.25);
+}
+
+const rememberBtn = $("btnRememberReal");
+if (rememberBtn) {
+  rememberBtn.addEventListener("click", () => {
+    if (rememberedReal) {
+      rememberedReal = null;
+      try { localStorage.removeItem(REAL_KEY); } catch (e) {}
+    } else {
+      rememberedReal = { lat: pos.lat, lon: pos.lon };
+      try { localStorage.setItem(REAL_KEY, JSON.stringify(rememberedReal)); } catch (e) {}
+    }
+    updateRememberBtn();
+  });
 }
 function teleport(lat, lon, pan = true) { userMovedMap = true; resumeSpoof(); setMarker(lat, lon, pan); sendLocation(lat, clampLon(lon)); }
 // centre the map if there is one; a no-op when Leaflet failed to load
@@ -696,7 +761,8 @@ $("btnClear").addEventListener("click", async () => {
         } catch (e) {}
       }
     }
-    await fetch("/api/clear", { method: "POST" });
+    const cleared = await fetch("/api/clear", { method: "POST" });
+    if (cleared.ok) markRealGps();
   } catch (e) {}
   clearBusy = false;
   updateConnectionControls();
@@ -1465,17 +1531,13 @@ try {
 // without POSTing /api/set, so the device stays on its real GPS until the user
 // actually asks for something. Opening the app must never move your phone.
 async function locateOnStartup() {
-  let d;
-  try {
-    const r = await fetch("/api/iploc");
-    if (!r.ok) return;
-    d = await r.json();
-  } catch (e) { return; }                 // offline / blocked -> keep START
-  if (!d || typeof d.lat !== "number" || typeof d.lon !== "number") return;
+  const loc = await resolveRealLocation();
+  if (!loc) return;                       // nothing known -> keep START
   if (userMovedMap) return;               // the user got there first; leave them alone
-  setMarker(d.lat, d.lon, false);         // NOT teleport(): view only, no spoof
-  if (map) map.setView([d.lat, d.lon], 12);
+  paintRealLocation(loc, false);          // NOT teleport(): view only, no spoof
+  if (map) map.setView([loc.lat, loc.lon], 13);
 }
+updateRememberBtn();
 locateOnStartup();
 
 // status polling — starts last so a map failure can't stop the device UI
